@@ -16,11 +16,12 @@ front page is the [README](../README.md).
 | `ctl` | Sends play, pause, next and so on to the daemon, for a keyboard shortcut | a running `serve` |
 | `overlay` | Draws the current lyric line above other windows; hidden while paused | a running `serve`, GTK 4 layer-shell |
 | `shortcuts` | Holds the global volume shortcuts and sends each press to the daemon | a running `serve`, python3-gi, a desktop with the global shortcuts portal |
-| `start` | The whole application at once: `serve`, `overlay` and `shortcuts` beside it, and the page opened in the browser | what those need |
+| `start` | The whole application at once: `serve`, `overlay` and `shortcuts` beside it, and the page opened in the browser; with `--tray`, in the background behind a tray icon | what those need |
+| `tray` | The tray icon and its menu, for a running daemon | a running `serve`, python3-gi with GdkPixbuf, a desktop with a system tray |
 
 `sync` is the only command that touches the network. `serve`, the page and the overlay
-work from the cache: the page, the overlay and the shortcuts are plain clients of the
-daemon's HTTP API on 127.0.0.1, and none of them reads the cache or talks to mpv.
+work from the cache: the page, the overlay, the shortcuts and the tray icon are plain
+clients of the daemon's HTTP API on 127.0.0.1, and none of them reads the cache or talks to mpv.
 
 ## Installing
 
@@ -199,6 +200,7 @@ use. `SPOTIFIXED_AUDIO_PREFER_EXPLICIT=false` leaves it out.
 | `cache/` | Everything fetched: track lists, audio, lyrics, covers. Safe to delete; `sync` rebuilds it. |
 | `state/` | What you changed by hand: lyric offsets, audio pins, and overlay settings set from the page (with whether the overlay is switched on). Not rebuilt. |
 | `state/session.json` | Each shuffled playlist's order, and what the daemon resumes: the playlist, song, position and volume, with the settings made on the page (fade in, mono, repeat, which tracks are included). Rewritten as playback changes; deleting it just starts fresh. |
+| `~/.local/state/spotifixed/logs/` | What `start --tray` printed, one file per run, the newest ten. Moved by `SPOTIFIXED_LOG_DIR`. |
 
 Both are gitignored and sit in the repo by default; `SPOTIFIXED_CACHE_DIR` and
 `SPOTIFIXED_STATE_DIR` move them. Files get ordinary permissions, whatever your
@@ -229,6 +231,10 @@ deliberately not registered, so a token cannot end up on a command line.
 * **SPOTIFIXED_STATE_DIR** - Directory for hand-authored per-track values (timing offsets, audio pins). Kept apart from the cache so wiping the cache never loses a correction.
   - Default: `"state"`
   - Command line: `--state-dir`
+
+* **SPOTIFIXED_LOG_DIR** - Directory for the logs `start --tray` writes, one file per run, the newest ten kept. Empty means $XDG_STATE_HOME/spotifixed/logs (by default ~/.local/state/spotifixed/logs). A relative path resolves against the repo root.
+  - Default: `""` (empty)
+  - Command line: `--log-dir`
 
 
 #### Tracklist (Apify)

@@ -23,8 +23,10 @@ So everything such a person can see is written for them:
 - **Anything the page shows that comes from the daemon**, such as the overlay's
   `problem` sentence. API errors returned for a page action should read as a sentence a
   user can act on.
-- **What the launcher's terminal window prints in normal use** (the lines `start`
-  prints), since that window is part of the application.
+- **The tray icon's menu and the notifications `start --tray` shows**
+  (`spotifixed/tray/main.py`, and the messages in `spotifixed/launch.py`), since the
+  launcher runs it that way and they are part of the application. The lines `start`
+  prints are read in a terminal or the log, by whoever is working out what went wrong.
 
 The rule a feature should meet: a non-developer can turn it on, try it and turn it off
 from the page alone. When a capability exists only as a flag or a command, consider

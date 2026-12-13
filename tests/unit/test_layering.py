@@ -2,7 +2,7 @@
 
 The layers, lowest first. A module may import from its own top-level unit or from a
 strictly lower layer, never sideways into another unit on the same layer and never
-upward. The overlay and the shortcuts additionally must stay pure API clients: they may
+upward. The overlay, the shortcuts and the tray additionally must stay pure API clients: they may
 not reach into the cache, the sources or the playback engine even though those sit below.
 """
 
@@ -19,12 +19,12 @@ LAYERS: dict[str, int] = {
     "models": 0, "errors": 0, "options_schema": 0,
     "http": 1, "config": 1, "cache": 1, "lyrics": 1,
     "sources": 2, "playback": 2, "overlay_settings": 2, "shortcut_settings": 2,
-    "sync": 3, "server": 3, "overlay": 3, "shortcuts": 3, "align": 3,
+    "sync": 3, "server": 3, "overlay": 3, "shortcuts": 3, "tray": 3, "align": 3,
     "launch": 4,
     "cli": 5, "__main__": 6,
 }  # fmt: skip
 
-API_CLIENTS = ("overlay", "shortcuts")
+API_CLIENTS = ("overlay", "shortcuts", "tray")
 OVERLAY_FORBIDDEN = {"cache", "sources", "playback", "sync", "server"}
 
 
@@ -83,7 +83,7 @@ def test_imports_only_point_downward():
     assert not violations, "\n".join(violations)
 
 
-def test_the_overlay_and_the_shortcuts_are_pure_api_clients():
+def test_the_overlay_the_shortcuts_and_the_tray_are_pure_api_clients():
     violations = [
         f"{path.relative_to(PACKAGE)} imports {target}"
         for path in _modules()
