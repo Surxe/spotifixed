@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 import time
@@ -10,9 +11,11 @@ from types import SimpleNamespace
 import pytest
 
 from spotifixed import cli, launch
-from spotifixed.config import load_settings, settings_arguments
+from spotifixed.config import REPO_ROOT, load_settings, settings_arguments
+from spotifixed.errors import PlaylistPlayerError
 from spotifixed.overlay_settings import OverlaySettings
 from spotifixed.server.overlay_config import OverlayConfig
+from spotifixed.tray.main import QUIT_STATUS
 
 SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
 
@@ -174,3 +177,166 @@ def test_started_a_second_time_it_only_opens_the_page(fake_serve, monkeypatch):
     opened: list[str] = []
     assert launch.run(settings, open_url=opened.append) == 0
     assert fake_serve.calls == 0 and opened == [f"{settings.base_url}/"]
+
+
+# ------------------------------- the tray -------------------------------- #
+
+
+def test_choosing_quit_in_the_tray_is_reported_as_quit_and_not_as_lost():
+    seen: list[object] = []
+    stopping = threading.Event()
+    tray = launch.Tray(
+        [sys.executable, "-c", f"raise SystemExit({QUIT_STATUS})"],
+        stopping,
+        on_quit=lambda: seen.append("quit"),
+        on_lost=seen.append,
+    )
+    tray.start()
+    wait_for(lambda: seen)
+    assert seen == ["quit"]
+    tray.stop()
+
+
+def test_a_tray_that_ends_by_itself_is_reported_lost(monkeypatch):
+    stopping = threading.Event()
+    monkeypatch.setattr(stopping, "wait", lambda _timeout: False)  # nothing else is stopping
+    seen: list[object] = []
+    tray = launch.Tray(
+        [sys.executable, "-c", "raise SystemExit(1)"],
+        stopping,
+        on_quit=lambda: seen.append("quit"),
+        on_lost=seen.append,
+    )
+    tray.start()
+    wait_for(lambda: seen)
+    assert seen == [1]
+
+
+def test_a_tray_stopped_with_the_daemon_is_neither_quit_nor_lost():
+    seen: list[object] = []
+    stopping = threading.Event()
+    tray = launch.Tray(SLEEP, stopping, on_quit=lambda: seen.append("quit"), on_lost=seen.append)
+    tray.start()
+    stopping.set()
+    tray.stop()
+    time.sleep(1.2)
+    assert seen == []
+
+
+def test_start_with_the_tray_logs_to_a_file_and_says_how_to_stop_it(fake_serve, tmp_path, capfd):
+    redirected: list[object] = []
+    told: list[tuple[str, str]] = []
+
+    def redirect(log_dir):
+        redirected.append(log_dir)
+        return log_dir / "spotifixed-x.log"
+
+    settings = load_settings(environ={"SPOTIFIXED_LOG_DIR": str(tmp_path)})
+    status = launch.run(
+        settings,
+        settings_argv=["--port", "9100"],
+        tray=True,
+        open_url=lambda _url: None,
+        redirect=redirect,
+        tell=lambda *message: told.append(message),
+    )
+    assert status == 0 and redirected == [tmp_path] and told == []
+    assert "Quit in the tray icon's menu stops spotifixed." in capfd.readouterr().out
+
+
+def test_start_with_the_tray_starts_the_tray_child(fake_serve, monkeypatch):
+    started: list[launch.Tray] = []
+    real_start = launch.Tray.start
+
+    def start(self):
+        real_start(self)
+        started.append(self)
+
+    monkeypatch.setattr(launch.Tray, "start", start)
+    launch.run(
+        load_settings(),
+        settings_argv=["--port", "9100"],
+        tray=True,
+        open_page=False,
+        redirect=lambda log_dir: log_dir,
+        tell=lambda *_message: None,
+    )
+    (tray,) = started
+    assert tray._command[-3:] == ["tray", "--port", "9100"]
+    assert tray._process is None, "the tray was left running"
+
+
+def test_with_the_tray_a_failure_to_start_is_told_not_raised(monkeypatch, capfd):
+    def serve(_settings, *, on_ready):
+        raise PlaylistPlayerError("mpv is not installed")
+
+    monkeypatch.setattr(launch, "serve", serve)
+    monkeypatch.setattr(launch, "is_listening", lambda _settings: False)
+    told: list[tuple[str, str]] = []
+    settings = load_settings()
+    status = launch.run(
+        settings, tray=True, redirect=lambda d: d, tell=lambda *message: told.append(message)
+    )
+    assert status == 1
+    assert told == [
+        ("Spotifixed could not start", f"The reason is in the newest file in {settings.log_dir}.")
+    ]
+    assert "spotifixed: mpv is not installed" in capfd.readouterr().err
+    with pytest.raises(PlaylistPlayerError):  # without the tray there is a terminal to read it
+        launch.run(settings, tray=False)
+
+
+def test_with_the_tray_a_daemon_that_cannot_listen_is_told(monkeypatch):
+    monkeypatch.setattr(launch, "serve", lambda _settings, *, on_ready: 1)
+    monkeypatch.setattr(launch, "is_listening", lambda _settings: False)
+    told: list[tuple[str, str]] = []
+    status = launch.run(
+        load_settings(), tray=True, redirect=lambda d: d, tell=lambda *m: told.append(m)
+    )
+    assert status == 1 and [summary for summary, _body in told] == ["Spotifixed could not start"]
+
+
+def test_with_the_tray_the_overlay_problem_points_at_the_log(monkeypatch):
+    stopping = threading.Event()
+    monkeypatch.setattr(stopping, "wait", lambda _timeout: False)
+    switch = config()
+    overlay = launch.Overlay(
+        [sys.executable, "-c", "raise SystemExit(3)"],
+        switch,
+        stopping,
+        says_why=launch._LOG_SAYS_WHY,
+    )
+    overlay.follow()
+    wait_for(lambda: switch.snapshot()["problem"])
+    assert "Open log folder in the Spotifixed tray icon's menu" in switch.snapshot()["problem"]
+    overlay.stop()
+
+
+def test_log_to_file_takes_the_output_of_the_process_and_its_children_and_keeps_the_newest(
+    tmp_path,
+):
+    # In a process of its own: it takes over the output of whatever process calls it.
+    for stamp in ("20200101-000000", "20200102-000000", "20200103-000000"):
+        (tmp_path / f"spotifixed-{stamp}.log").write_text("old\n")
+    script = (
+        "import subprocess, sys\n"
+        "from pathlib import Path\n"
+        "from spotifixed.launch import log_to_file\n"
+        f"path = log_to_file(Path({str(tmp_path)!r}), keep=2)\n"
+        "print('from the parent')\n"
+        "print('to stderr', file=sys.stderr)\n"
+        "subprocess.run([sys.executable, '-c', 'print(\"from a child\")'], check=True)\n"
+        "print(path.name)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script], cwd=REPO_ROOT, capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "" and done.stderr == ""
+    logs = sorted(tmp_path.glob("spotifixed-*.log"))
+    assert [p.name for p in logs][0] == "spotifixed-20200103-000000.log"  # the newest old one
+    assert len(logs) == 2
+    text = logs[-1].read_text()
+    assert text.startswith("spotifixed started ")
+    for line in ("from the parent", "to stderr", "from a child", logs[-1].name):
+        assert line in text

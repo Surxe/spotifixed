@@ -53,6 +53,18 @@ OPTIONS_SCHEMA = {
             "Kept apart from the cache so wiping the cache never loses a correction."
         ),
     },
+    "LOG_DIR": {
+        "env": "SPOTIFIXED_LOG_DIR",
+        "arg": "--log-dir",
+        "type": str,
+        "default": "",
+        "section": _STORAGE,
+        "help": (
+            "Directory for the logs `start --tray` writes, one file per run, the newest "
+            "ten kept. Empty means $XDG_STATE_HOME/spotifixed/logs (by default "
+            "~/.local/state/spotifixed/logs). A relative path resolves against the repo root."
+        ),
+    },
     # ----------------------------- Tracklist ----------------------------- #
     "APIFY_TOKEN": {
         "env": "APIFY_TOKEN",

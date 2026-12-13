@@ -6,6 +6,7 @@ The player, the page and the overlay, once spotifixed is [set up](setup.md).
 
 ```bash
 .venv/bin/python -m spotifixed start          # everything at once; see below
+.venv/bin/python -m spotifixed start --tray   # the same in the background, with a tray icon
 .venv/bin/python -m spotifixed serve          # the daemon alone; then open http://127.0.0.1:8765/
 .venv/bin/python -m spotifixed ctl toggle     # also: play, pause, next, prev, stop
 .venv/bin/python -m spotifixed ctl seek +10   # relative with a sign, absolute without
@@ -22,9 +23,44 @@ be switched off and on from the page (see [The overlay](#the-overlay)), and `sta
 match. `--no-overlay` and `--no-browser` leave either part out; with `--no-overlay` the
 page cannot switch the overlay on. `start` also holds the volume shortcuts while it runs
 (see [Keyboard shortcuts and media keys](#keyboard-shortcuts-and-media-keys));
-`--no-shortcuts` leaves them out. To put it behind a desktop launcher, have the
-launcher open a terminal running `start`; `spotifixed/server/static/icon.svg` is
-the icon the page uses and serves as the launcher's too.
+`--no-shortcuts` leaves them out.
+
+### In the background, with a tray icon
+
+`start --tray` is how a desktop launcher should run it: with no terminal at all. It puts
+spotifixed's icon in the system tray, and that icon stands in for the terminal window:
+
+| On the icon | Does |
+|-------------|------|
+| Left click | Opens the page |
+| Middle click | Plays or pauses |
+| Scroll up or down | Turns spotifixed up or down, one volume shortcut step a notch |
+
+Its menu (right click) has **Open player**, **Play** or **Pause** (whichever applies),
+**Next song**, **Volume up**, **Volume down**, **Show lyrics on top of other windows**
+(the page's overlay switch, as a checkbox; not shown under `--no-overlay`), **Open log
+folder** and **Quit Spotifixed**. The player entries are greyed out while the daemon is
+not answering. **Quit Spotifixed** stops everything, as Ctrl-C does in the terminal.
+
+What `start` would print goes to a new file in the log directory instead
+(`$XDG_STATE_HOME/spotifixed/logs`, by default `~/.local/state/spotifixed/logs`, or
+`SPOTIFIXED_LOG_DIR`), one file per run, named for when it started; the newest ten are
+kept. **Open log folder** opens that folder. Since there is no window to read a failure
+in, a desktop notification says when spotifixed could not start or stopped unexpectedly,
+and where the log is. An overlay that stops by itself sends the page's reader to
+**Open log folder** for the reason.
+
+The icon is a `StatusNotifierItem` with a `com.canonical.dbusmenu` menu, drawn from
+`spotifixed/server/static/icon.svg`, and needs only the system GObject bindings. KDE
+Plasma shows it; GNOME shows it only with an AppIndicator extension. Where nothing shows
+it, the log says so after a few seconds, and spotifixed keeps running with the page as
+the only way to it. If the tray icon itself stops, spotifixed stops too and says so in a
+notification, since nothing would be left to quit it with. The tray icon also runs alone,
+beside a daemon started some other way: `python -m spotifixed tray`.
+
+To put spotifixed behind a desktop launcher, have the launcher run `start --tray`;
+`spotifixed/server/static/icon.svg` is the icon the page and the tray use and serves as
+the launcher's too.
 
 `serve` starts mpv and owns it. The page is a remote control, not a player: sound comes
 from mpv. Pick a playlist, click a track, and the lyric pane follows the song; the

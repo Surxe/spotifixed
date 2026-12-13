@@ -44,6 +44,7 @@ _CLI_SCHEMA = {name: opt for name, opt in OPTIONS_SCHEMA.items() if not opt.get(
 class Settings:
     cache_dir: Path
     state_dir: Path
+    log_dir: Path
     apify_token: str | None
     tracklist_actor: str
     apify_max_charge_usd: float
@@ -196,6 +197,13 @@ def _resolve_dir(value: str, root: Path) -> Path:
     return path if path.is_absolute() else (root / path)
 
 
+def _default_log_dir(environment: Mapping[str, str]) -> Path:
+    """``$XDG_STATE_HOME/spotifixed/logs``, with the specification's fallback for the base."""
+    base = environment.get("XDG_STATE_HOME") or ""
+    root = Path(base) if Path(base).is_absolute() else Path("~/.local/state").expanduser()
+    return root / "spotifixed" / "logs"
+
+
 def load_settings(
     args: Namespace | None = None,
     *,
@@ -225,6 +233,11 @@ def load_settings(
 
     values["cache_dir"] = _resolve_dir(values["cache_dir"], root)
     values["state_dir"] = _resolve_dir(values["state_dir"], root)
+    values["log_dir"] = (
+        _resolve_dir(values["log_dir"], root)
+        if values["log_dir"]
+        else _default_log_dir(environment)
+    )
     values["apify_token"] = values["apify_token"] or None
     for name in ("apify_base_url", "lrclib_base_url"):
         values[name] = values[name].rstrip("/")

@@ -14,7 +14,9 @@ Commands:
 * ``ctl``      send a transport command to a running daemon
 * ``overlay``  show the current lyric line above other windows
 * ``shortcuts`` hold the global volume shortcuts and send their presses to the daemon
-* ``start``    the whole application at once: ``serve``, ``overlay``, ``shortcuts`` and the page
+* ``tray``     the system tray icon and its menu, for a running daemon
+* ``start``    the whole application at once: ``serve``, ``overlay``, ``shortcuts`` and the page,
+  or with ``--tray`` the tray icon in place of the terminal and a log file
 """
 
 from __future__ import annotations
@@ -286,6 +288,14 @@ def _cmd_shortcuts(args: argparse.Namespace, settings: Settings) -> int:
     return run(settings)
 
 
+def _cmd_tray(args: argparse.Namespace, settings: Settings) -> int:
+    from .tray.main import notify, run
+
+    if args.notify is not None:
+        return notify(args.notify, args.body)
+    return run(settings)
+
+
 def _cmd_start(args: argparse.Namespace, settings: Settings) -> int:
     from .launch import run
 
@@ -295,6 +305,7 @@ def _cmd_start(args: argparse.Namespace, settings: Settings) -> int:
         overlay=not args.no_overlay,
         shortcuts=not args.no_shortcuts,
         open_page=not args.no_browser,
+        tray=args.tray,
     )
 
 
@@ -378,6 +389,12 @@ def build_parser() -> argparse.ArgumentParser:
         _cmd_shortcuts,
     )
 
+    tray = add("tray", "Show the system tray icon and its menu for a running daemon.", _cmd_tray)
+    tray.add_argument(
+        "--notify", metavar="SUMMARY", help="show one desktop notification instead, and exit"
+    )
+    tray.add_argument("--body", default="", help="the notification's text, with --notify")
+
     summary = "Run the daemon, the overlay and the shortcuts together, and open the page."
     start = add("start", summary, _cmd_start)
     start.add_argument("--no-overlay", action="store_true", help="do not start the overlay")
@@ -385,6 +402,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-shortcuts", action="store_true", help="do not register the volume shortcuts"
     )
     start.add_argument("--no-browser", action="store_true", help="do not open the page")
+    start.add_argument(
+        "--tray",
+        action="store_true",
+        help=(
+            "run in the background: a tray icon to control and quit it, output to a log "
+            "file in the log directory, and a notification if it cannot start"
+        ),
+    )
 
     return parser
 

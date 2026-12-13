@@ -19,6 +19,8 @@ PACKAGE = __import__("pathlib").Path(spotifixed.__file__).parent
 GTK_MODULE = PACKAGE / "overlay" / "render" / "gtk_layer.py"
 # The shortcuts process is a program of its own, with no layer shell to load first.
 PORTAL_MODULE = PACKAGE / "shortcuts" / "portal.py"
+# Nor has the tray icon's.
+TRAY_MODULE = PACKAGE / "tray" / "sni.py"
 
 
 def _imports_gi(path) -> bool:
@@ -30,13 +32,14 @@ def _imports_gi(path) -> bool:
     return False
 
 
-def test_only_the_gtk_renderer_and_the_shortcuts_portal_import_gi():
+def test_only_the_gtk_renderer_the_shortcuts_portal_and_the_tray_icon_import_gi():
+    allowed = (GTK_MODULE, PORTAL_MODULE, TRAY_MODULE)
     offenders = [
         str(path.relative_to(PACKAGE))
         for path in PACKAGE.rglob("*.py")
-        if path not in (GTK_MODULE, PORTAL_MODULE) and _imports_gi(path)
+        if path not in allowed and _imports_gi(path)
     ]
-    assert not offenders and _imports_gi(GTK_MODULE) and _imports_gi(PORTAL_MODULE)
+    assert not offenders and all(_imports_gi(path) for path in allowed)
 
 
 def test_the_entry_module_loads_the_layer_shell_library_before_any_package_import():

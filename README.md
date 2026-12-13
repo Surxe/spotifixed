@@ -63,8 +63,8 @@ layer-shell protocol, such as KDE Plasma or Sway (not GNOME).
 
 1. **Install** a few system packages and the Python environment.
 2. **Sync** a playlist once: its audio, lyrics and cover art are saved to disk.
-3. **Start** it: `.venv/bin/python -m spotifixed start`, or put that behind a desktop
-   launcher.
+3. **Start** it: `.venv/bin/python -m spotifixed start`, or put `start --tray` behind a
+   desktop launcher to run it in the background with an icon in the system tray.
 
 [Setting up spotifixed](docs/setup.md) walks through all three, step by step.
 

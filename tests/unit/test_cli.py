@@ -11,7 +11,7 @@ from spotifixed import cli
 from spotifixed.config import REPO_ROOT
 from spotifixed.errors import ConfigError
 
-COMMANDS = ["sync", "status", "pin", "serve", "ctl", "overlay", "shortcuts", "start"]
+COMMANDS = ["sync", "status", "pin", "serve", "ctl", "overlay", "shortcuts", "tray", "start"]
 
 
 def test_help_lists_every_command(capsys):
@@ -35,6 +35,8 @@ def test_help_lists_every_command(capsys):
         ["overlay", "--demo"],
         ["shortcuts", "--shortcut-volume-up", "LOGO+Up"],
         ["start", "--no-overlay", "--no-shortcuts", "--no-browser", "--port", "9100"],
+        ["start", "--tray"],
+        ["tray", "--notify", "Spotifixed could not start", "--body", "why"],
     ],
 )
 def test_each_command_parses_and_reaches_a_handler(argv):

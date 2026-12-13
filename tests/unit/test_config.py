@@ -21,6 +21,17 @@ def test_defaults_resolve_relative_dirs_against_the_repo_root():
     assert settings.base_url == "http://127.0.0.1:8765"
 
 
+def test_the_log_dir_defaults_to_the_xdg_state_directory():
+    assert load_settings(environ={"XDG_STATE_HOME": "/xdg/state"}).log_dir == Path(
+        "/xdg/state/spotifixed/logs"
+    )
+    # Unset, or not absolute (which the specification says to ignore): the fallback.
+    fallback = Path("~/.local/state/spotifixed/logs").expanduser()
+    assert load_settings(environ={}).log_dir == fallback
+    assert load_settings(environ={"XDG_STATE_HOME": "rel"}).log_dir == fallback
+    assert load_settings(environ={"SPOTIFIXED_LOG_DIR": "logs"}).log_dir == REPO_ROOT / "logs"
+
+
 def test_every_schema_option_has_a_settings_field():
     """Adding an option without a field (or the reverse) should fail loudly, here."""
     assert {name.lower() for name in OPTIONS_SCHEMA} == set(Settings.__dataclass_fields__)
