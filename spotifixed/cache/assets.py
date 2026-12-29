@@ -174,6 +174,21 @@ def voice_share(store: CacheStore, track_id: str) -> float | None:
 # at 0; explicit recordings at 0.6 and over. Between the two sit edits that mute some
 # words and not others.
 CLEAN_EDIT_SHARE = 0.55
+# And at least this many of them must be missing. The recognizer misses a word now and
+# then in explicit recordings too, which in lyrics with only two is already half of them.
+CLEAN_EDIT_MISSING = 2
+
+
+def _strong_word_counts(store: CacheStore, track_id: str) -> tuple[int, int] | None:
+    """How many strong words the lyrics have and how many were heard, if counted."""
+    data = store.read_json(store.words_json(track_id), default=None)
+    counts = data.get("strong_words") if isinstance(data, dict) else None
+    if not isinstance(counts, dict):
+        return None
+    in_lyrics, heard = counts.get("in_lyrics"), counts.get("heard")
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in (in_lyrics, heard)):
+        return None
+    return (in_lyrics, heard) if in_lyrics > 0 else None
 
 
 def strong_words_heard(store: CacheStore, track_id: str) -> float | None:
@@ -182,20 +197,17 @@ def strong_words_heard(store: CacheStore, track_id: str) -> float | None:
     ``align`` counts them only for lyrics with enough of them to judge by. Like
     :func:`voice_share`, this is always about the audio file that is there now.
     """
-    data = store.read_json(store.words_json(track_id), default=None)
-    counts = data.get("strong_words") if isinstance(data, dict) else None
-    if not isinstance(counts, dict):
-        return None
-    in_lyrics, heard = counts.get("in_lyrics"), counts.get("heard")
-    if not all(isinstance(n, int) and not isinstance(n, bool) for n in (in_lyrics, heard)):
-        return None
-    return heard / in_lyrics if in_lyrics > 0 else None
+    counts = _strong_word_counts(store, track_id)
+    return None if counts is None else counts[1] / counts[0]
 
 
 def is_clean_edit(store: CacheStore, track_id: str) -> bool:
     """Whether ``align`` heard the track's audio leave out the lyrics' strong words."""
-    share = strong_words_heard(store, track_id)
-    return share is not None and share < CLEAN_EDIT_SHARE
+    counts = _strong_word_counts(store, track_id)
+    if counts is None:
+        return False
+    in_lyrics, heard = counts
+    return heard / in_lyrics < CLEAN_EDIT_SHARE and in_lyrics - heard >= CLEAN_EDIT_MISSING
 
 
 def rejected_audio(store: CacheStore, track_id: str) -> list[dict]:

@@ -190,6 +190,10 @@ replaces them, so it is heard saying almost none; the explicit recording, most o
 Under 0.55 of them the audio is taken to be a clean edit, and `align` prints "sounds like
 a clean edit"; see Syncing a playlist for what `sync` does about it. Measured over a
 500-track playlist: clean edits come out under 0.2, explicit recordings at 0.6 and over.
+A track Spotify marks explicit is judged from two strong words up, and when it has fewer
+than three, "ass" counts as one too. At least two words must be missing, so that one the
+recognizer missed does not decide it. A track aligned before its words were listened for
+is aligned again on the next run.
 This adds about ten seconds to such a track, and Whisper downloads about 1.6 GB on first
 use. `SPOTIFIXED_AUDIO_PREFER_EXPLICIT=false` leaves it out.
 

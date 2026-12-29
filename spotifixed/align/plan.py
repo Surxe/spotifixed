@@ -52,14 +52,18 @@ ANY = "*"
 _UNKNOWN = re.compile(r"[^a-z']")
 
 # Words every clean edit removes, also as a lyric site or a recognizer may write them
-# ("f**k", "sh*t", "n***a"). Milder ones ("damn", "ass", "hell") are left out: some clean
-# edits keep them, and "ass" hides in too many other words.
+# ("f**k", "sh*t", "n***a"). Milder ones ("damn", "hell") are left out: some clean edits
+# keep them. So do some with "ass", which is counted only where there is little else to
+# judge by (see :func:`words_to_hear`).
 _STRONG = re.compile(
     r"\b(?:(?:mother)?f[u*][c*]?[k*]|sh[i*]t|b[i*]tch|n[i*][g*][g*]?a|pussy)[\w*]*"
 )
-# Lyrics with fewer strong words than this say too little about a clean edit: one word
-# missed by the recognizer would decide it.
+# "ass" as a word of its own or in a compound, not inside "pass" or "class".
+_MILD = re.compile(r"\b(?:bad|dumb|fat|jack)?a(?:ss|s\*|\*\*)(?:es|holes?)?(?![\w*])")
+# Lyrics with fewer strong words than this say too little about a clean edit.
 MIN_STRONG_WORDS = 3
+# The same for a track Spotify marks explicit, of which a clean edit is known to be likely.
+MIN_STRONG_WORDS_EXPLICIT = 2
 
 
 def spell(word: str) -> str:
@@ -145,9 +149,26 @@ def settle(
     return settled
 
 
-def strong_words(text: str) -> int:
-    """How many of the words a clean edit removes ``text`` has."""
-    return len(_STRONG.findall(text.lower()))
+def strong_words(text: str, *, mild: bool = False) -> int:
+    """How many of the words a clean edit removes ``text`` has; with ``mild``, "ass" too."""
+    text = text.lower()
+    return len(_STRONG.findall(text)) + (len(_MILD.findall(text)) if mild else 0)
+
+
+def words_to_hear(lyrics: str, *, explicit: bool) -> tuple[int, bool]:
+    """How many strong words to listen for in the audio, and whether "ass" is one of them.
+
+    The count is 0 when the lyrics have too few to judge by. ``explicit`` is Spotify's
+    mark: such a track is judged by fewer words, and by "ass" too when it has few others.
+    """
+    count = strong_words(lyrics)
+    if count >= MIN_STRONG_WORDS:
+        return count, False
+    if explicit:
+        count = strong_words(lyrics, mild=True)
+        if count >= MIN_STRONG_WORDS_EXPLICIT:
+            return count, True
+    return 0, False
 
 
 def voice_share(loudness: Sequence[float]) -> float:
