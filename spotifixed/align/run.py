@@ -2,7 +2,9 @@
 
 A track is aligned when it has synced lyrics and audio. Its ``words.json`` records what
 it was made from (the lyric text, the audio file, the engine), and a track whose record
-still matches is skipped, so the command can be stopped and run again.
+still matches is skipped, so the command can be stopped and run again. A track whose
+strong words should be listened for, and were not or were counted differently, is aligned
+again.
 
 It also records how much of the audio has a voice in it (``voice_share``). Audio with
 too little is reported as having no singing; the next ``sync`` replaces it with another
@@ -20,7 +22,7 @@ from ..cache import CacheStore, assets
 from ..errors import PlaylistPlayerError
 from ..lyrics import parse_lrc
 from ..models import LyricsKind
-from .plan import MIN_STRONG_WORDS, WordSpan, settle, spell, strong_words, voice_share, windows
+from .plan import WordSpan, settle, spell, strong_words, voice_share, windows, words_to_hear
 
 # 2: records voice_share. 3: records strong_words.
 VERSION = 3
@@ -78,21 +80,32 @@ def align_track(
     offset_ms = status.state.offset_ms
     made_from = _made_from(text, audio, offset_ms, name)
 
+    lines = parse_lrc(text)
+    in_lyrics, mild = 0, False
+    if listen_for_clean_edits:
+        in_lyrics, mild = words_to_hear(
+            " ".join(line.text for line in lines),
+            explicit=assets.read_track(store, track_id).explicit,
+        )
+
     previous = store.read_json(store.words_json(track_id), default=None)
     current = isinstance(previous, dict) and all(
         previous.get(key) == value for key, value in made_from.items()
     )
+    if current and in_lyrics:
+        counts = previous.get("strong_words")
+        current = isinstance(counts, dict) and counts.get("in_lyrics") == in_lyrics
     if current and not force:
         return AlignReport(track_id, "current")
 
-    lines = parse_lrc(text)
     spelled = [[spell(word) for word in line.text.split()] for line in lines]
-    in_lyrics = strong_words(" ".join(line.text for line in lines))
-    transcribe = listen_for_clean_edits and in_lyrics >= MIN_STRONG_WORDS
     listener = engine()  # outside the try: an engine that cannot be built stops the run
     try:
         found, loudness, said = listener.align(
-            audio, spelled, lambda frames: windows(lines, offset_ms, frames), transcribe=transcribe
+            audio,
+            spelled,
+            lambda frames: windows(lines, offset_ms, frames),
+            transcribe=in_lyrics > 0,
         )
     except PlaylistPlayerError as exc:
         return AlignReport(track_id, "failed", str(exc))
@@ -100,7 +113,7 @@ def align_track(
     share = voice_share(loudness)
     record: dict[str, Any] = {**made_from, "voice_share": round(share, 3)}
     if said is not None:
-        record["strong_words"] = {"in_lyrics": in_lyrics, "heard": strong_words(said)}
+        record["strong_words"] = {"in_lyrics": in_lyrics, "heard": strong_words(said, mild=mild)}
     record["lines"] = [None if line is None else [list(w) for w in line] for line in words]
     store.write_json(store.words_json(track_id), record)
 

@@ -5,11 +5,13 @@ The engine here is a stand-in; the real one needs PyTorch and real singing to he
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from spotifixed.align import MIN_CONFIDENCE, WordSpan, align_tracks, settle, spell, summary
 from spotifixed.align import windows as line_windows
-from spotifixed.align.plan import AUDIBLE_VOICE, strong_words, voice_share
+from spotifixed.align.plan import AUDIBLE_VOICE, strong_words, voice_share, words_to_hear
 from spotifixed.cache import assets
 from spotifixed.errors import PlaylistPlayerError
 from spotifixed.lyrics import parse_lrc
@@ -216,6 +218,26 @@ def test_strong_words_are_counted_also_as_written_with_asterisks(text, count):
     assert strong_words(text) == count
 
 
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [("yo' pretty ass", 1), ("badass, a**holes, as*", 3), ("pass the class, as an asset", 0),
+     ("shit, my ass", 2)],
+)  # fmt: skip
+def test_ass_is_counted_only_when_asked_for_and_only_as_a_word(text, count):
+    assert strong_words(text, mild=True) == count
+    assert strong_words(text) == text.count("shit")
+
+
+@pytest.mark.parametrize(
+    ("text", "explicit", "expected"),
+    [("fuck, shit, bitch, ass", True, (3, False)), ("fuck, shit, bitch", False, (3, False)),
+     ("fuck, shit", True, (2, True)), ("fuck, shit, ass", False, (0, False)),
+     ("shit, ass, ass", True, (3, True)), ("shit", True, (0, False))],
+)  # fmt: skip
+def test_an_explicit_track_is_judged_by_fewer_words_and_by_ass(text, explicit, expected):
+    assert words_to_hear(text, explicit=explicit) == expected
+
+
 STRONG = "[00:01.00] shit, fuck, bitch\n[00:02.50]\n[00:04.00] one more fuck\n"
 
 
@@ -252,3 +274,45 @@ def test_with_clean_edits_wanted_the_recognizer_is_never_asked(library):
     run(library, [track_id(0)], listen_for_clean_edits=False)
     assert FakeEngine.transcribed == 0
     assert assets.strong_words_heard(library, track_id(0)) is None
+
+
+FEW = "[00:01.00] shit, pretty ass\n[00:02.50]\n[00:04.00] pretty ass, fuck\n"
+
+
+def with_few_strong_words(store, tid, *, explicit=True, lyrics=FEW):
+    FakeEngine.level = 1.0
+    track = assets.read_track(store, tid)
+    store.write_json(store.track_json(tid), replace(track, explicit=explicit).to_dict())
+    assets.write_lyrics(store, tid, assets.read_lyrics_info(store, tid), lyrics)
+
+
+def test_an_explicit_track_with_few_strong_words_is_judged_by_ass_too(library):
+    with_few_strong_words(library, track_id(0))
+    FakeEngine.said = "pretty, pretty, f***"
+    (report,) = run(library, [track_id(0)])
+    stored = library.read_json(library.words_json(track_id(0)))
+    assert stored["strong_words"] == {"in_lyrics": 4, "heard": 1}
+    assert "clean edit" in report.detail
+
+
+def test_the_same_words_in_a_track_not_marked_explicit_are_too_few(library):
+    with_few_strong_words(library, track_id(0), explicit=False)
+    run(library, [track_id(0)])
+    assert FakeEngine.transcribed == 0
+
+
+@pytest.mark.parametrize(("said", "clean"), [("shit", False), ("mm", True)])
+def test_one_missing_word_does_not_make_a_clean_edit(library, said, clean):
+    with_few_strong_words(library, track_id(0), lyrics="[00:01.00] shit, fuck\n")
+    FakeEngine.said = said
+    run(library, [track_id(0)])
+    assert assets.is_clean_edit(library, track_id(0)) is clean
+
+
+def test_a_track_aligned_before_its_words_were_listened_for_is_aligned_again(library):
+    with_few_strong_words(library, track_id(0))
+    run(library, [track_id(0)], listen_for_clean_edits=False)
+    (again,) = run(library, [track_id(0)])
+    (then,) = run(library, [track_id(0)])
+    assert (again.outcome, then.outcome) == ("aligned", "current")
+    assert FakeEngine.transcribed == 1

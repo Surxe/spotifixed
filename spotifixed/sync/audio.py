@@ -88,7 +88,7 @@ class AudioStage:
         heard = assets.strong_words_heard(self._store, track_id)
         if share is not None and share < assets.NO_VOICE_SHARE:
             found = (_NO_SINGING, {"voice_share": share})
-        elif self._prefer_explicit and heard is not None and heard < assets.CLEAN_EDIT_SHARE:
+        elif self._prefer_explicit and assets.is_clean_edit(self._store, track_id):
             found = (_CLEAN_EDIT, {"strong_words_heard": heard})
         if found is None:
             return None
